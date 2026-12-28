@@ -266,7 +266,8 @@ details summary{cursor:pointer;font-weight:500}
   <div class="card">
    <h3><span class="stepno">1</span>What is this report?</h3>
    <div class="grid" style="margin-top:12px">
-    <label>Report type<select id="nType"><option value="re">R&amp;E report (Excel)</option><option value="qc">Telescope quality check (Word)</option></select></label>
+    <label style="display:none">Report type<select id="nType"><option value="re">R&amp;E report (Excel)</option><option value="qc">Telescope quality check (Word)</option></select></label>
+    <label class="re">Report number<select id="nKind"><option value="R">Service report (KS/R)</option><option value="I">Inspection report (KS/I)</option></select></label>
     <label class="re">Item<select id="nItem"><option>Rigid telescope</option><option>Flexible scope</option><option>Fibre scope</option><option>Unit</option><option>Instrument</option></select></label>
     <label>Hospital<input id="nHosp" maxlength="120" placeholder="Type or pick, for example KPJ" autocomplete="off"></label>
     <label class="wide re">Problem reported by the customer<textarea id="nProb" maxlength="1500" placeholder="For example: Image blur, light very dim"></textarea></label>
@@ -420,10 +421,10 @@ details summary{cursor:pointer;font-weight:500}
  </section>
  <section class="wrap charts" aria-label="Charts">
   <div class="card"><h3>Time per report</h3><p class="sub">Average minutes, by hand and with the app</p><div id="cTime"></div></div>
-  <div class="card"><h3>Reports by type</h3><p class="sub">R&amp;E and telescope quality check</p><div id="cType"></div></div>
+  <div class="card" style="display:none"><h3>Reports by type</h3><p class="sub">R&amp;E and telescope quality check</p><div id="cType"></div></div>
   <div class="card"><h3>Reports by item</h3><p class="sub">What was inspected</p><div id="cItem"></div></div>
   <div class="card"><h3>Reports by hospital</h3><p class="sub">Top 8 by number of reports</p><div id="cHosp"></div></div>
-  <div class="card"><h3>Telescope quality check</h3><p class="sub">Telescopes passed and with defects</p><div id="cQC"></div></div>
+  <div class="card" style="display:none"><h3>Telescope quality check</h3><p class="sub">Telescopes passed and with defects</p><div id="cQC"></div></div>
   <div class="card"><h3>Report status</h3><p class="sub">Where each report is now</p><div id="cStatus"></div></div>
  </section>
 </section>
@@ -440,7 +441,7 @@ details summary{cursor:pointer;font-weight:500}
    <form id="f" autocomplete="off">
     <label>Date<input id="fDate" type="date" required></label>
     <label>Reference no<input id="fRef" placeholder="KS/R0000/2026" maxlength="40"></label>
-    <label>Report type<select id="fType"><option>R&amp;E report</option><option>Telescope quality check</option></select></label>
+    <label style="display:none">Report type<select id="fType"><option>R&amp;E report</option></select></label>
     <label>Item<select id="fItem"><option>Rigid telescope</option><option>Flexible scope</option><option>Fibre scope</option><option>Unit</option><option>Instrument</option></select></label>
     <label>Hospital<input id="fHosp" maxlength="120" placeholder="Hospital name"></label>
     <label>Engineer<input id="fEng" maxlength="60" placeholder="Engineer name" list="engList"><datalist id="engList"></datalist></label>
@@ -928,20 +929,6 @@ function showTab(t){if(!['new','dash','log','hosp','mod'].includes(t))t='new';
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{showTab(b.dataset.tab);scrollTo({top:0})}));
 showTab((location.hash||'#new').slice(1));
 
-/* ---------- opened from a logbook link: ?form=qc|re&ref=&hosp=&model=&ser=&prob= ---------- */
-function fromSheet(){
-  const q=new URLSearchParams(location.search),form=q.get('form');
-  if(form!=='qc'&&form!=='re')return;
-  const get=k=>(q.get(k)||'').split('\n')[0].trim();
-  const put=(id,v)=>{if(!v)return;$(id).value=v;$(id).dispatchEvent(new Event('input',{bubbles:true}));$(id).dispatchEvent(new Event('change',{bubbles:true}))};
-  showTab('new');$('nType').value=form;syncType();
-  $('nHosp').value=get('hosp');$('nProb').value=(q.get('prob')||'').trim();
-  $('handBtn').click();
-  if(form==='qc'){put('qModel',get('model'));put('qSer',get('ser'))}
-  else{put('eCat',get('model'));put('eSer',get('ser'));put('eRef',get('ref'))}
-  history.replaceState(null,'',location.pathname+'#new');   // a reload will not overwrite what was typed
-}
-
 /* ---------- report state ---------- */
 // photo: {key, blob, url (object or /_blob/ url), w, h, caption, include, label, assetId}
 let rep=null;
@@ -1290,6 +1277,15 @@ $('handBtn').addEventListener('click',()=>{syncType();fillCommon();
   if(!rep.started)rep.started=Date.now();
   renderThumbs();showEditorMode();checkWarn();$('editor').hidden=false;$('editor').scrollIntoView({behavior:'smooth',block:'start'})});
 
+/* Our Reference No.: the next number after the highest saved one of the same kind and year */
+const refYear=()=>(($('eDate').value||todayStr()).slice(0,4));
+function nextRef(){
+  const k=$('nKind').value,y=refYear(),re=new RegExp('^KS/'+k+'(\\d+)/'+y+'$','i');let top=0,len=4;
+  for(const r of rows){const m=r.id!==rep.id&&re.exec(String(r.ref||'').trim());if(m&&+m[1]>=top){top=+m[1];len=Math.max(4,m[1].length)}}
+  return `KS/${k}${top?String(top+1).padStart(len,'0'):'____'}/${y}`}
+// a number the engineer typed is never replaced
+function autoRef(){const v=$('eRef').value.trim();if(!v||v===rep.autoRef||/^KS\/[RI]_+\/\d{4}$/i.test(v))$('eRef').value=rep.autoRef=nextRef()}
+['nKind','eDate'].forEach(i=>$(i).addEventListener('change',()=>{if(!$('editor').hidden){autoRef();$('eRef').dispatchEvent(new Event('input',{bubbles:true}))}}));
 function fillCommon(){
   const h=$('nHosp').value.trim(),saved=hospOf(h);
   if(rep.type==='qc'){$('qHosp').value=h;if(!$('qDate').value)$('qDate').value=todayStr();if(!$('qCam').value)$('qCam').value=CAM_DEFAULT}
@@ -1297,7 +1293,7 @@ function fillCommon(){
     if(saved&&saved.address)useAddr(saved.address)
     else if(h)noAddr();
     if(saved&&saved.cc&&!$('eCc').value)$('eCc').value=saved.cc;
-    $('eProb').value=$('nProb').value.trim();if(!$('eDate').value)$('eDate').value=todayStr();if(!$('eRef').value)$('eRef').value='KS/R____/2026';if(!$('eYRef').value)$('eYRef').value='-'}
+    $('eProb').value=$('nProb').value.trim();if(!$('eDate').value)$('eDate').value=todayStr();autoRef();if(!$('eYRef').value)$('eYRef').value='-'}
   if(!$('eTitle').value)setEng($('ePrep').value);
   if(!$('eMan').value&&manualMin[rep.type])$('eMan').value=manualMin[rep.type];
   $('pilotBox').open=!$('eMan').value;addrButtons();
@@ -1348,6 +1344,8 @@ addEventListener('beforeunload',e=>{if(dirty&&rep.photos.length){e.preventDefaul
 $('saveRep').addEventListener('click',async()=>{
   const m=$('edMsg');
   if(!db){m.textContent='Not connected. Reload the page and type the access code.';return}
+  // someone else may have saved the same number first: stop, show the next one, and let the engineer check it
+  if(rep.autoRef&&$('eRef').value===rep.autoRef&&rows.some(r=>r.id!==rep.id&&r.ref===rep.autoRef)){autoRef();$('eRef').dispatchEvent(new Event('input',{bubbles:true}));m.textContent='That reference number was just used. It is now '+rep.autoRef+'. Press save again.';return}
   const d=collect();
   if(!d.hospital){m.textContent='Add the customer name first.';return}
   $('saveRep').disabled=true;m.innerHTML='<span class="spin" aria-hidden="true"></span>Saving...';
@@ -1380,6 +1378,7 @@ $('newBtn').addEventListener('click',()=>{
   if(dirty&&rep.photos.length&&$('newBtn').dataset.sure!=='1'){$('newBtn').dataset.sure='1';$('newBtn').textContent='Not saved. Tap again to clear';setTimeout(()=>{$('newBtn').dataset.sure='';$('newBtn').textContent='Start a new report'},4000);return}
   $('newBtn').dataset.sure='';$('newBtn').textContent='Start a new report';resetEditor();scrollTo({top:0,behavior:'smooth'})});
 function resetEditor(){
+  $('nType').value='re';
   rep=blankRep();dirty=false;$('catNote').textContent='';$('modNote').textContent='';$('modSave').hidden=true;$('eDesc').dataset.auto='';
   document.querySelectorAll('#editor input:not([readonly]),#editor textarea').forEach(el=>el.value='');$('eQty').value=1;$('eStat').value='Draft';$('eSign').checked=false;
   $('ePts').tBodies[0].innerHTML='';$('qPts').tBodies[0].innerHTML='';$('nProb').value='';$('nHosp').value='';
@@ -1390,7 +1389,7 @@ function resetEditor(){
 function openReport(r){
   resetEditor();const d=r.draft||{};
   rep.id=r.id;rep.type=d.kind==='qc'?'qc':'re';rep.item=r.item||'Rigid telescope';rep.aiNote=r.aiNote||'';
-  $('nType').value=rep.type;if(rep.type==='re')$('nItem').value=rep.item;$('nHosp').value=d.hospital||'';$('nProb').value=d.problem||'';
+  rep.autoRef='';$('nKind').value=/^KS\/I/i.test(d.ref||'')?'I':'R';$('nType').value=rep.type;if(rep.type==='re')$('nItem').value=rep.item;$('nHosp').value=d.hospital||'';$('nProb').value=d.problem||'';
   rep.photos=(r.photos||[]).map((p,i)=>({...p,pic:r.pics?.[i]})).filter(p=>p.pic).map(p=>({key:++pkey,blob:p.pic,url:URL.createObjectURL(p.pic),w:p.w,h:p.h,caption:p.caption||'',include:p.include!==false,label:!!p.label,part:p.part||0,angle:/^\d+(\/\d+){1,3}$/.test(p.angle)?p.angle:'',assetId:p.id}));
   if(rep.type==='qc'){$('qHosp').value=d.hospital||'';$('qModel').value=d.modelNo||'';$('qSer').value=d.serial||'';$('qDate').value=d.date||'';setQcRows(d.qcPoints||[]);$('qCam').value=d.camera||'';$('qOver').value=d.overall||'CHECK';$('qNote').value=d.overallNote||''}
   else{['eHosp:hospital','eAddr:address','eCc:cc','eYRef:yourRef','eRef:ref','eDate:date','eCat:catNo','eDesc:description','eSer:serial','eProb:problem','eRem:remarks','eAct:action'].forEach(x=>{const [i,k]=x.split(':');$(i).value=d[k]??''});$('eQty').value=d.qty||1;setRePts(d.points||[]);setAttOptions(hospOf(d.hospital),d.attention||'');addrButtons()}
@@ -1613,7 +1612,7 @@ async function download(asPdf){
     const inc=rep.photos.filter(p=>p.include);
     const pics=[];for(const p of inc){const a=areaOf(p);pics.push({area:a&&{...a,bytes:a.src.startsWith('data:')?Uint8Array.from(atob(a.src.split(',')[1]),x=>x.charCodeAt(0)):await fileBytes(a.src)},bytes:await photoBytes(p),ext:'jpeg',w:p.w,h:p.h,caption:p.caption})}
     let data,name;const signed=$('eSign').checked&&!$('eSign').disabled;const sig=signed?await urlToBytes(await Cloud.sign(engNow().sign)):null;
-    const base=qc?`Telescope QC ${d.serial&&!/CHECK/.test(d.serial)?d.serial:''} ${d.hospital}`:[[/_/.test(d.ref)||!d.ref?'R report':/\/(R[^\/]+)\/\d{4}$/i.exec(d.ref.trim())?.[1].toUpperCase()||d.ref,hospOf(d.hospital)?.name||d.hospital].map(safeName).filter(Boolean).join('-'),d.catNo&&!/CHECK/.test(d.catNo)?safeName(`(${d.catNo})`):''].filter(Boolean).join(' ');
+    const base=qc?`Telescope QC ${d.serial&&!/CHECK/.test(d.serial)?d.serial:''} ${d.hospital}`:[[/_/.test(d.ref)||!d.ref?$('nKind').value+' report':/\/([RI][^\/]+)\/\d{4}$/i.exec(d.ref.trim())?.[1].toUpperCase()||d.ref,hospOf(d.hospital)?.name||d.hospital].map(safeName).filter(Boolean).join('-'),d.catNo&&!/CHECK/.test(d.catNo)?safeName(`(${d.catNo})`):''].filter(Boolean).join(' ');
     if(asPdf){
       await loadScript('https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js');
       const [logo,foot,diag,reg,bold]=await Promise.all(['logo.png','footer.png','diagram.jpg','carlito-regular.ttf','carlito-bold.ttf'].map(n=>fileBytes(FILE[n])));
@@ -1691,7 +1690,7 @@ function render(){
 /* ---------- manual log (from the first version) ---------- */
 function syncQC(){const on=$('fType').value==='Telescope quality check';$('qc1').hidden=!on;$('qc2').hidden=!on}
 function say(t){$('msg').textContent=t}
-function resetForm(){editing=null;$('f').reset();$('fDate').value=todayStr();$('fEng').value=engNow().short;syncQC();$('formTitle').textContent='Log a report by hand';$('saveBtn').textContent='Save report';$('cancelBtn').hidden=true}
+function resetForm(){editing=null;$('fType').querySelectorAll('[data-old]').forEach(o=>o.remove());$('f').reset();$('fDate').value=todayStr();$('fEng').value=engNow().short;syncQC();$('formTitle').textContent='Log a report by hand';$('saveBtn').textContent='Save report';$('cancelBtn').hidden=true}
 $('fType').addEventListener('change',syncQC);
 $('cancelBtn').addEventListener('click',()=>{resetForm();say('')});
 $('vol').addEventListener('input',()=>{const v=num($('vol').value);vol=v??0;render();clearTimeout(window._vt);window._vt=setTimeout(()=>{if(db)db.doc('settings/scale').set({vol}).catch(()=>{})},700)});
@@ -1713,7 +1712,7 @@ $('tableBox').addEventListener('click',async e=>{
   const ed=e.target.closest('[data-edit]'),dl=e.target.closest('[data-del]'),op=e.target.closest('[data-open]');
   if(op){const r=rows.find(x=>x.id===op.dataset.open);if(!r)return;op.disabled=true;op.textContent='Opening...';say('');try{openReport(await Cloud.report(r))}catch(x){say('Could not open the report. '+Cloud.say(x))}finally{op.disabled=false;op.textContent='Open'}return}
   if(ed){const r=rows.find(x=>x.id===ed.dataset.edit);if(!r)return;editing=r.id;
-    $('fDate').value=r.date||'';$('fRef').value=r.ref||'';$('fType').value=r.type;$('fItem').value=r.item;$('fHosp').value=r.hosp||'';$('fEng').value=r.eng||'';
+    $('fDate').value=r.date||'';$('fRef').value=r.ref||'';$('fType').querySelectorAll('[data-old]').forEach(o=>o.remove());if(r.type!=='R&E report'){const o=new Option(r.type);o.dataset.old='1';$('fType').add(o)}$('fType').value=r.type;$('fItem').value=r.item;$('fHosp').value=r.hosp||'';$('fEng').value=r.eng||'';
     $('fMan').value=r.man??'';$('fAi').value=r.ai??'';$('fStat').value=r.status;$('fQcN').value=r.qcN??'';$('fQcD').value=r.qcD??'';syncQC();
     $('manualBox').open=true;$('formTitle').textContent='Edit report';$('saveBtn').textContent='Save changes';$('cancelBtn').hidden=false;say('');
     $('manualBox').scrollIntoView({behavior:'smooth',block:'start'})}
@@ -1782,7 +1781,7 @@ function pvData(){
   if(!$('editor').hidden)return collect();
   const h=$('nHosp').value.trim(),qc=$('nType').value==='qc';
   if(qc)return {kind:'qc',hospital:h,qcPoints:QC_POINTS.map(p=>({point:p,condition:'',remarks:''})),camera:CAM_DEFAULT,overall:''};
-  return {kind:'re',item:$('nItem').value,hospital:h,address:hospOf(h)?.address||'',attention:'',ref:'KS/R____/2026',dateText:'',qty:1,problem:$('nProb').value,points:RE_POINTS[$('nItem').value].map(p=>({point:p,result:'',comment:''}))};
+  return {kind:'re',item:$('nItem').value,hospital:h,address:hospOf(h)?.address||'',attention:'',ref:`KS/${$('nKind').value}____/${todayStr().slice(0,4)}`,dateText:'',qty:1,problem:$('nProb').value,points:RE_POINTS[$('nItem').value].map(p=>({point:p,result:'',comment:''}))};
 }
 function pvParts(d){
   const nums=picNumbers(),shots=rep.photos.filter(p=>p.include).map(p=>`<figure data-for="${p.key}"><img alt="" src="${esc(p.url)}" style="max-width:300px;max-height:220px"><figcaption title="Click to write under this picture">${chk('Picture '+nums[p.key]+(p.caption?': '+p.caption:''))}</figcaption></figure>`).join('');
@@ -1851,7 +1850,6 @@ resetForm();render();renderThumbs();
   db.doc('settings/titles').onSnapshot(s=>{if(s.exists){engTitles=s.data()||{};if($('editor').hidden)setEng($('ePrep').value)}},()=>{});
   db.doc('settings/angles').onSnapshot(s=>{if(s.exists){ownAng=s.data()||{};if(!$('editor').hidden&&!document.activeElement?.matches('[data-dir],[data-cap]'))renderThumbs()}},()=>{});
   db.doc('settings/manual').onSnapshot(s=>{if(s.exists){const x=s.data();manualMin={re:x.re||'',qc:x.qc||''}}},()=>{});
-  fromSheet();
 })();
 }
 </script>
