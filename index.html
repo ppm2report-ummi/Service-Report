@@ -837,7 +837,7 @@ details summary{cursor:pointer;font-weight:500}
   })().finally(()=>{busy=null}));
   const db={
     doc(path){const [col,id]=path.split('/');return{
-      set:async d=>{d=structuredClone(d);await call('set',{col,id,data:d});docs[col].set(id,col==='settings'?{...docs[col].get(id),...d}:d);tell(col,id)},
+      set:async d=>{d=structuredClone(d);const res=await call('set',{col,id,data:d});docs[col].set(id,col==='settings'?{...docs[col].get(id),...d}:d);tell(col,id);return res},
       delete:async()=>{await call('remove',{col,id});docs[col].delete(id);tell(col,id)},
       onSnapshot:f=>{subs.push({col,id,f});f(one(col,id))}}},
     collection:col=>({onSnapshot:f=>{subs.push({col,f});tell(col)}})};
@@ -928,6 +928,26 @@ function showTab(t){if(!['new','dash','log','hosp','mod'].includes(t))t='new';
   if(location.hash!=='#'+t)history.replaceState(null,'','#'+t)}
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{showTab(b.dataset.tab);scrollTo({top:0})}));
 showTab((location.hash||'#new').slice(1));
+
+/* ---------- opened from a logbook link: ?form=re&kind=R|I&log=0127/001&hosp=... ---------- */
+async function fromSheet(){
+  const q=new URLSearchParams(location.search);
+  if(q.get('form')!=='re')return;
+  const get=k=>(q.get(k)||'').split('\n')[0].trim();
+  const kind=q.get('kind')==='I'?'I':'R',log=get('log');
+  const done=()=>history.replaceState(null,'',location.pathname+'#new');   // a reload will not overwrite what was typed
+  // a report already saved for this logbook row is opened again, so it keeps its number
+  const old=log&&rows.find(r=>(r.logRef||r.draft?.logRef)===log&&String(r.ref||'').toUpperCase().startsWith('KS/'+kind));
+  if(old){openReport(await Cloud.report(old));done();return}
+  const put=(id,v)=>{if(!v)return;$(id).value=v;$(id).dispatchEvent(new Event('input',{bubbles:true}));$(id).dispatchEvent(new Event('change',{bubbles:true}))};
+  showTab('new');$('nType').value='re';$('nKind').value=kind;syncType();
+  $('nHosp').value=get('hosp');$('nProb').value=(q.get('prob')||'').trim();
+  rep.logRef=log;
+  $('handBtn').click();
+  put('eCat',get('model'));put('eSer',get('ser'));put('eQty',get('qty'));
+  if(get('att'))setAttOptions(hospOf(get('hosp')),get('att'));
+  sched();done();
+}
 
 /* ---------- report state ---------- */
 // photo: {key, blob, url (object or /_blob/ url), w, h, caption, include, label, assetId}
@@ -1282,7 +1302,7 @@ const refYear=()=>(($('eDate').value||todayStr()).slice(0,4));
 function nextRef(){
   const k=$('nKind').value,y=refYear(),re=new RegExp('^KS/'+k+'(\\d+)/'+y+'$','i');let top=0,len=4;
   for(const r of rows){const m=r.id!==rep.id&&re.exec(String(r.ref||'').trim());if(m&&+m[1]>=top){top=+m[1];len=Math.max(4,m[1].length)}}
-  return `KS/${k}${top?String(top+1).padStart(len,'0'):'____'}/${y}`}
+  return `KS/${k}${String(top+1).padStart(len,'0')}/${y}`}
 // a number the engineer typed is never replaced
 function autoRef(){const v=$('eRef').value.trim();if(!v||v===rep.autoRef||/^KS\/[RI]_+\/\d{4}$/i.test(v))$('eRef').value=rep.autoRef=nextRef()}
 ['nKind','eDate'].forEach(i=>$(i).addEventListener('change',()=>{if(!$('editor').hidden){autoRef();$('eRef').dispatchEvent(new Event('input',{bubbles:true}))}}));
@@ -1332,9 +1352,9 @@ $('eSign').addEventListener('change',()=>{if($('eSign').checked&&$('eStat').valu
 function dmy(s,sep){const d=parseD(s);if(!d)return '';return sep==='.'?`${d.getDate()}.${d.getMonth()+1}.${d.getFullYear()}`:`${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()}`}
 function collect(){
   const qc=rep.type==='qc';
-  if(qc)return {kind:'qc',hospital:$('qHosp').value.trim(),modelNo:$('qModel').value.trim(),serial:$('qSer').value.trim(),date:$('qDate').value,dateText:dmy($('qDate').value,'/'),
+  if(qc)return {kind:'qc',logRef:rep.logRef||'',hospital:$('qHosp').value.trim(),modelNo:$('qModel').value.trim(),serial:$('qSer').value.trim(),date:$('qDate').value,dateText:dmy($('qDate').value,'/'),
     qcPoints:getQcRows(),camera:$('qCam').value,overall:$('qOver').value,overallNote:$('qNote').value.trim(),preparedName:engNow().name,preparedTitle:titleNow()};
-  return {kind:'re',item:rep.item,hospital:$('eHosp').value.trim(),address:$('eAddr').value,attention:attValue(),cc:$('eCc').value.trim(),yourRef:$('eYRef').value.trim(),ref:$('eRef').value.trim(),
+  return {kind:'re',logRef:rep.logRef||'',item:rep.item,hospital:$('eHosp').value.trim(),address:$('eAddr').value,attention:attValue(),cc:$('eCc').value.trim(),yourRef:$('eYRef').value.trim(),ref:$('eRef').value.trim(),
     date:$('eDate').value,dateText:dmy($('eDate').value,'.'),catNo:$('eCat').value.trim(),description:$('eDesc').value.trim(),serial:$('eSer').value.trim(),qty:Math.max(1,parseInt($('eQty').value)||1),
     problem:$('eProb').value.trim(),points:getRePts(),remarks:$('eRem').value.trim(),action:$('eAct').value.trim(),preparedName:engNow().name,preparedTitle:titleNow()};
 }
@@ -1360,16 +1380,17 @@ $('saveRep').addEventListener('click',async()=>{
     const ai=$('eAi').value!==''?$('eAi').value:(rep.started?String(Math.max(1,Math.round((Date.now()-rep.started)/60000))):'');
     $('eAi').value=ai;
     const qc=d.kind==='qc';
-    const r={id,date:d.date||todayStr(),ref:qc?'':d.ref,type:qc?'Telescope quality check':'R&E report',item:qc?'Rigid telescope':d.item,hosp:d.hospital,eng:engNow().short,
+    const r={id,logRef:d.logRef||'',date:d.date||todayStr(),ref:qc?'':d.ref,type:qc?'Telescope quality check':'R&E report',item:qc?'Rigid telescope':d.item,hosp:d.hospital,eng:engNow().short,
       man:$('eMan').value,ai,status:$('eStat').value,qcN:qc?'1':'',qcD:qc?(d.overall==='Defect'?'1':'0'):'',at:old?.at||Date.now(),source:'app',draft:d,aiNote:rep.aiNote||'',
       signed:$('eSign').checked,photos:rep.photos.filter(p=>p.assetId).map(p=>({id:p.assetId,w:p.w,h:p.h,caption:p.caption,include:p.include,label:!!p.label,part:p.part||0,angle:p.angle||''}))};
-    await db.doc('reports/'+id).set(r);
+    const res=await db.doc('reports/'+id).set(r);
     rep.id=id;dirty=false;
     // photos replaced by a crop are no longer used by this report
     if(assets&&!skipped){for(const a of rep.oldAssets||[])assets.delete(a).catch(()=>{});rep.oldAssets=[]}
     if(!qc)saveHospital(d);
     if($('eMan').value){manualMin[rep.type]=$('eMan').value;db.doc('settings/manual').set(manualMin).catch(()=>{})}
     m.textContent=skipped?`Saved to the log, but ${skipped} photo${skipped>1?'s were':' was'} not stored. Press Save to the log again to send ${skipped>1?'them':'it'}. The download still has all photos while this page stays open.`:'Saved to the Google Sheet. It now counts on the dashboard.';
+    if(res&&res.logbook)m.textContent+=' '+res.logbook;
   }catch(e){m.textContent='Could not save. '+Cloud.say(e)}
   finally{$('saveRep').disabled=false}
 });
@@ -1389,7 +1410,7 @@ function resetEditor(){
 function openReport(r){
   resetEditor();const d=r.draft||{};
   rep.id=r.id;rep.type=d.kind==='qc'?'qc':'re';rep.item=r.item||'Rigid telescope';rep.aiNote=r.aiNote||'';
-  rep.autoRef='';$('nKind').value=/^KS\/I/i.test(d.ref||'')?'I':'R';$('nType').value=rep.type;if(rep.type==='re')$('nItem').value=rep.item;$('nHosp').value=d.hospital||'';$('nProb').value=d.problem||'';
+  rep.logRef=d.logRef||'';rep.autoRef='';$('nKind').value=/^KS\/I/i.test(d.ref||'')?'I':'R';$('nType').value=rep.type;if(rep.type==='re')$('nItem').value=rep.item;$('nHosp').value=d.hospital||'';$('nProb').value=d.problem||'';
   rep.photos=(r.photos||[]).map((p,i)=>({...p,pic:r.pics?.[i]})).filter(p=>p.pic).map(p=>({key:++pkey,blob:p.pic,url:URL.createObjectURL(p.pic),w:p.w,h:p.h,caption:p.caption||'',include:p.include!==false,label:!!p.label,part:p.part||0,angle:/^\d+(\/\d+){1,3}$/.test(p.angle)?p.angle:'',assetId:p.id}));
   if(rep.type==='qc'){$('qHosp').value=d.hospital||'';$('qModel').value=d.modelNo||'';$('qSer').value=d.serial||'';$('qDate').value=d.date||'';setQcRows(d.qcPoints||[]);$('qCam').value=d.camera||'';$('qOver').value=d.overall||'CHECK';$('qNote').value=d.overallNote||''}
   else{['eHosp:hospital','eAddr:address','eCc:cc','eYRef:yourRef','eRef:ref','eDate:date','eCat:catNo','eDesc:description','eSer:serial','eProb:problem','eRem:remarks','eAct:action'].forEach(x=>{const [i,k]=x.split(':');$(i).value=d[k]??''});$('eQty').value=d.qty||1;setRePts(d.points||[]);setAttOptions(hospOf(d.hospital),d.attention||'');addrButtons()}
@@ -1850,6 +1871,7 @@ resetForm();render();renderThumbs();
   db.doc('settings/titles').onSnapshot(s=>{if(s.exists){engTitles=s.data()||{};if($('editor').hidden)setEng($('ePrep').value)}},()=>{});
   db.doc('settings/angles').onSnapshot(s=>{if(s.exists){ownAng=s.data()||{};if(!$('editor').hidden&&!document.activeElement?.matches('[data-dir],[data-cap]'))renderThumbs()}},()=>{});
   db.doc('settings/manual').onSnapshot(s=>{if(s.exists){const x=s.data();manualMin={re:x.re||'',qc:x.qc||''}}},()=>{});
+  fromSheet().catch(x=>say('Could not open the logbook link. '+Cloud.say(x)));
 })();
 }
 </script>
