@@ -997,6 +997,13 @@ function areaOf(p){if(p.angle&&isFlex())return {...anglePic(p.angle),alt:'Deflec
   const a=areasNow()?.flatMap(g=>g.slice(1)).find(x=>x[0]===p.part);return a?{src:a[1],w:a[2],h:a[3],show:190,alt:'Damaged part '+a[0]%10}:null}
 function syncType(){const qc=$('nType').value==='qc';document.querySelectorAll('#v-new .steps > .card:first-child .re').forEach(e=>e.hidden=qc);rep.type=qc?'qc':'re';rep.item=qc?'Rigid telescope':$('nItem').value;if(rep.photos.length)renderThumbs()}
 $('nType').addEventListener('change',syncType);$('nItem').addEventListener('change',syncType);syncType();
+// a report form that is already open gets the inspection points of the newly chosen item
+$('nItem').addEventListener('change',()=>{
+  if($('editor').hidden||rep.type!=='re')return;
+  const had=new Map(getRePts().map(p=>[p.point,p]));
+  setRePts(RE_POINTS[rep.item].map(point=>had.get(point)||{point,result:'Pass',comment:''}));
+  dirty=true;checkWarn();
+});
 
 /* ---------- photos ---------- */
 let pkey=0;
