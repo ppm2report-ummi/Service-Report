@@ -940,6 +940,7 @@ async function fromSheet(){
   const old=log&&rows.find(r=>(r.logRef||r.draft?.logRef)===log&&String(r.ref||'').toUpperCase().startsWith('KS/'+kind));
   if(old){openReport(await Cloud.report(old));done();return}
   const put=(id,v)=>{if(!v)return;$(id).value=v;$(id).dispatchEvent(new Event('input',{bubbles:true}));$(id).dispatchEvent(new Event('change',{bubbles:true}))};
+  await hospReady;   // the address comes from this list, which can arrive after the page
   showTab('new');$('nType').value='re';$('nKind').value=kind;syncType();
   $('nHosp').value=get('hosp');$('nProb').value=(q.get('prob')||'').trim();
   rep.logRef=log;
@@ -1761,7 +1762,7 @@ $('copyBtn').addEventListener('click',async()=>{
 });
 
 /* ---------- pick lists: hospitals.json and catalogue.json sit beside this page ---------- */
-Cloud.json('hospitals.json').then(a=>{a.forEach(([n,ad,att])=>{hospBase[hkey(n)]={name:n,address:ad,attentions:att||[]}});drawHosp();sched()}).catch(()=>{$('hMsg').textContent='The hospital list did not load. Check that hospitals.json is in the Drive folder Private files, then reload.'});
+const hospReady=Cloud.json('hospitals.json').then(a=>{a.forEach(([n,ad,att])=>{hospBase[hkey(n)]={name:n,address:ad,attentions:att||[]}});drawHosp();sched()}).catch(()=>{$('hMsg').textContent='The hospital list did not load. Check that hospitals.json is in the Drive folder Private files, then reload.'});
 Cloud.json('catalogue.json').then(a=>{catList=a.map(([c,d])=>{const k=ckey(c);stat[k]={cat:c,desc:d};return {k,v:c,d}});modCache=null;catReady=true;catFill(false);drawMod()}).catch(()=>{$('catNote').textContent='The model list did not load. Check that catalogue.json is in the Drive folder Private files.'});
 function findHosp(q){
   const all=hospNamesNow();
