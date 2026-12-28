@@ -850,7 +850,7 @@ details summary{cursor:pointer;font-weight:500}
 
   /* ---------- access code ---------- */
   let open;const ready=new Promise(r=>{open=r});
-  const box=document.createElement('div');box.id='gate';box.innerHTML=`<form class="card"><h2>Service report</h2>${set?`<p class="sub">Type the access code from your manager. It is the same for all engineers.</p><label>Access code<input name="code" type="password" autocomplete="current-password" required maxlength="40"></label><label class="hno"><input type="checkbox" name="keep"> Remember on this device</label><p class="msg" role="alert"></p><div class="bar"><button type="submit">Open</button></div>`:`<p class="msg">The page is not connected yet. Open the file config.js and paste the Apps Script web app address between the quotes. It ends with /exec.</p>`}</form>`;
+  const box=document.createElement('div');box.id='gate';box.innerHTML=`<form class="card"><h2>Service report</h2>${set?`<p class="sub">Type the access code from your manager. It is the same for all engineers.</p><label>Access code<input name="code" type="password" autocomplete="current-password" required maxlength="40"></label><label class="hno"><input type="checkbox" name="keep" checked> Remember on this device</label><p class="msg" role="alert"></p><div class="bar"><button type="submit">Open</button></div>`:`<p class="msg">The page is not connected yet. Open the file config.js and paste the Apps Script web app address between the quotes. It ends with /exec.</p>`}</form>`;
   const msg=t=>{const m=box.querySelector('[role=alert]');if(m)m.textContent=t};
   function askAgain(){try{sessionStorage.removeItem(KEY);localStorage.removeItem(KEY)}catch(e){}
     if(!box.isConnected){document.body.append(box);msg('The access code has changed. Type the new one. Your report is still open behind this box.')}}
@@ -927,20 +927,6 @@ function showTab(t){if(!['new','dash','log','hosp','mod'].includes(t))t='new';
   if(location.hash!=='#'+t)history.replaceState(null,'','#'+t)}
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{showTab(b.dataset.tab);scrollTo({top:0})}));
 showTab((location.hash||'#new').slice(1));
-
-/* ---------- opened from a logbook link: ?form=qc|re&ref=&hosp=&model=&ser=&prob= ---------- */
-function fromSheet(){
-  const q=new URLSearchParams(location.search),form=q.get('form');
-  if(form!=='qc'&&form!=='re')return;
-  const get=k=>(q.get(k)||'').split('\n')[0].trim();
-  const put=(id,v)=>{if(!v)return;$(id).value=v;$(id).dispatchEvent(new Event('input',{bubbles:true}));$(id).dispatchEvent(new Event('change',{bubbles:true}))};
-  showTab('new');$('nType').value=form;syncType();
-  $('nHosp').value=get('hosp');$('nProb').value=(q.get('prob')||'').trim();
-  $('handBtn').click();
-  if(form==='qc'){put('qModel',get('model'));put('qSer',get('ser'))}
-  else{put('eCat',get('model'));put('eSer',get('ser'));put('eRef',get('ref'))}
-  history.replaceState(null,'',location.pathname+'#new');   // a reload will not overwrite what was typed
-}
 
 /* ---------- report state ---------- */
 // photo: {key, blob, url (object or /_blob/ url), w, h, caption, include, label, assetId}
@@ -1851,7 +1837,6 @@ resetForm();render();renderThumbs();
   db.doc('settings/titles').onSnapshot(s=>{if(s.exists){engTitles=s.data()||{};if($('editor').hidden)setEng($('ePrep').value)}},()=>{});
   db.doc('settings/angles').onSnapshot(s=>{if(s.exists){ownAng=s.data()||{};if(!$('editor').hidden&&!document.activeElement?.matches('[data-dir],[data-cap]'))renderThumbs()}},()=>{});
   db.doc('settings/manual').onSnapshot(s=>{if(s.exists){const x=s.data();manualMin={re:x.re||'',qc:x.qc||''}}},()=>{});
-  fromSheet();
 })();
 }
 </script>
