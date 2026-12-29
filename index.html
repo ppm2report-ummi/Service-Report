@@ -937,8 +937,15 @@ async function fromSheet(){
   const kind=q.get('kind')==='I'?'I':'R',log=get('log');
   const done=()=>history.replaceState(null,'',location.pathname+'#new');   // a reload will not overwrite what was typed
   // a report already saved for this logbook row is opened again, so it keeps its number
-  const old=log&&rows.find(r=>(r.logRef||r.draft?.logRef)===log&&String(r.ref||'').toUpperCase().startsWith('KS/'+kind));
-  if(old){openReport(await Cloud.report(old));done();return}
+  const mine=log?rows.filter(r=>(r.logRef||r.draft?.logRef)===log&&String(r.ref||'').toUpperCase().startsWith('KS/'+kind)):[];
+  // a row with several serial numbers has one report for each serial
+  if(+get('n')>1){
+    const same=[];
+    for(const r of mine){const full=await Cloud.report(r);if(String(full.draft?.serial||'').trim()===get('ser'))same.push(full)}
+    same.sort((a,b)=>(a.at||0)-(b.at||0));
+    const hit=same[+get('nth')||0];
+    if(hit){openReport(hit);done();return}
+  }else if(mine[0]){openReport(await Cloud.report(mine[0]));done();return}
   const put=(id,v)=>{if(!v)return;$(id).value=v;$(id).dispatchEvent(new Event('input',{bubbles:true}));$(id).dispatchEvent(new Event('change',{bubbles:true}))};
   await hospReady;   // the address comes from this list, which can arrive after the page
   showTab('new');$('nType').value='re';$('nKind').value=kind;syncType();
