@@ -953,7 +953,10 @@ async function fromSheet(){
   rep.logRef=log;
   $('handBtn').click();
   put('eCat',get('model'));put('eSer',get('ser'));put('eQty',get('qty'));
-  if(get('att'))setAttOptions(hospOf(get('hosp')),get('att'));
+  // logbook Contact Person: the first name is the attention, any others go to CC
+  const names=(q.get('att')||'').split(/\n|,|;| \/ | & /).map(x=>x.trim()).filter(Boolean);
+  if(names[0])setAttOptions(hospOf(get('hosp')),names[0]);
+  put('eCc',names.slice(1).join(', '));
   sched();done();
 }
 
